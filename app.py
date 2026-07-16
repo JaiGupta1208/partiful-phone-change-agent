@@ -24,7 +24,10 @@ from contextlib import redirect_stdout
 
 import streamlit as st
 
-from agent import PartifulPhoneChangeAgent, DEMO_OTP_CODE, CASES_DB_PATH
+from agent import (
+    PartifulPhoneChangeAgent, DEMO_OTP_CODE, CASES_DB_PATH,
+    SELF_SERVE_URL, CASE_RESOLVED_MESSAGE,
+)
 
 st.set_page_config(page_title="Partiful — Change Phone Number", page_icon="🎉", layout="wide")
 
@@ -122,18 +125,22 @@ with tab_chat:
             st.markdown(text)
 
     if agent.state.resolved:
-        st.success("Case resolved — details on the Internal Board tab. You can keep chatting below, "
-                   "or start a New session from the sidebar.")
-
-    user_msg = st.chat_input("Type your reply…")
-    if user_msg:
-        st.session_state.chat.append(("user", user_msg))
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            reply = agent.send_user_message(user_msg)
-        st.session_state.chat.append(("assistant", reply))
-        st.session_state.system_log.append(buf.getvalue())
-        st.rerun()
+        # Terminal state: chat input is removed entirely — no further turns
+        # reach the model and no further tools can run.
+        if agent.state.outcome == "self_serve_redirect":
+            st.link_button("Open Partiful’s phone-number-change instructions", SELF_SERVE_URL)
+            st.caption("No account change was made by the agent.")
+        st.success(CASE_RESOLVED_MESSAGE)
+    else:
+        user_msg = st.chat_input("Type your reply…")
+        if user_msg:
+            st.session_state.chat.append(("user", user_msg))
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                reply = agent.send_user_message(user_msg)
+            st.session_state.chat.append(("assistant", reply))
+            st.session_state.system_log.append(buf.getvalue())
+            st.rerun()
 
 with tab_sys:
     st.subheader("⚙️ System actions (live)")

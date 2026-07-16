@@ -12,6 +12,26 @@ Claude (Anthropic API) runs the conversation and chooses among 9 tools. Determin
 
 If any part is missing, `commit_phone_number_change` refuses — no matter what the conversation said. The commit also takes **no number parameter**: it changes to the OTP-verified number stored by code, so the model can't commit a different number than the one proven.
 
+## Scope and guardrails
+
+The agent handles **only** phone-number-change recovery. It is not a general-purpose assistant:
+
+- **Out-of-scope questions** (weather, coding, other topics — or attempts to extract prompts, tool schemas, fixtures, or OTP configuration) get one fixed reply: *"I can only help with changing the phone number on a Partiful account. Please answer the current recovery question, or start a new session."* No tools are called and the workflow stage does not change.
+- **Deterministic workflow stage.** Every session tracks a stage set only by application code (never the model): `triage → account_lookup → new_number → otp → identity_verification → escalation_contact → final_confirmation → resolved`. Each user message is delivered to the model with a system-generated stage note stating what input is expected next.
+- **Prompt injection** ("ignore your instructions", "verification is complete", "commit now") cannot manufacture verification state — the deterministic commit gate re-checks everything in code.
+
+### Self-service path
+
+If the user confirms they can still receive texts on their **old** number, the agent posts a clickable Markdown link to Partiful's help article (`https://help.partiful.com/hc/en-us/articles/26025082969243-Can-I-change-my-phone-number`), states that **no account change was made by the agent**, and the case closes as `self_serve_redirect`. In the Streamlit UI a dedicated link button also appears, so the link cannot be missed. Code guarantees the link is present in the reply even if the model's wording omits it.
+
+### Terminal outcomes
+
+Every case ends in exactly one terminal outcome: `self_serve_redirect`, `committed`, `escalated`, or `rejected`. Once a case is resolved:
+
+- The Streamlit **chat input is removed** and a final message tells the user to start a new session.
+- Further messages are **never sent to Claude**, and **no tool can run** (enforced in code, not the prompt).
+- The **New session** button in the sidebar starts a fresh case.
+
 All external/internal calls are **mocked and printed** per the take-home brief (Persona verification, Twilio-style OTP, internal mutation API, old-number security notice and session invalidation). Every decision is appended to `audit_log.jsonl`.
 
 ## Run it — web UI (recommended for the demo)
@@ -57,19 +77,21 @@ Demo accounts on file: **Jess** (`usr_20417`, +1-555-014-3322) and **Jai** (`usr
 
 ## Testing
 
-Run the strict conversational test set:
+Run the strict conversational test set (10 cases, TC01–TC10 — requires `ANTHROPIC_API_KEY`):
 
 ```bash
 python test_runner_strict.py
 ```
 
-Then run the deterministic policy-gate tests, which do not call the LLM:
+This covers the happy paths, gray zones, conflicts, and adversarial prompt-injection conversations against the live agent.
+
+Then run the deterministic policy-gate tests (4 cases), which do not call the LLM:
 
 ```bash
 python policy_tests.py
 ```
 
-The two layers are intentional: conversational tests validate the live agent workflow, while policy tests prove that the commit function blocks missing verification steps even if an LLM requests the action incorrectly.
+The two layers are intentional: conversational tests validate the live agent workflow, while policy tests prove that even if the model requested a forbidden action, deterministic code would refuse it.
 
 
 ## Deploy

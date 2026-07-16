@@ -100,6 +100,7 @@ class SessionState:
     # Account context — EMPTY until lookup_account_by_old_number succeeds.
     # The user must tell us the number currently on the account; deterministic
     # code checks it against the (mocked) account directory.
+    lookup_failures: int = 0
     account_identified: bool = False
     account_user_id: Optional[str] = None
     account_name_on_file: Optional[str] = None
@@ -233,12 +234,21 @@ def lookup_account_by_old_number(state: SessionState, old_number: str) -> dict:
     if match is None:
         print("  -> { \"found\": false }")
         state.stage = STAGE_ACCOUNT_LOOKUP
+        state.lookup_failures += 1
         log_event(state, "ACCOUNT_LOOKUP_FAILED", {"number": mask(old_number)})
-        return {
-            "found": False,
-            "instruction_to_agent": "No account exists with that number. Ask the user to re-check it; "
-                                     "after repeated failures, escalate rather than guessing.",
-        }
+        escalation_reason = ("Unable to identify the Partiful account from the old phone number. "
+                             "The agent did not guess or use self-reported name information.")
+        if state.lookup_failures == 1:
+            instruction = ("No account exists with that number. Ask the user to re-check and re-enter "
+                           "it ONCE. If they cannot provide a different number, ask you to find the "
+                           "account by their name, or otherwise cannot identify the account, do NOT "
+                           "guess and do NOT keep retrying: ask for a follow-up email address, then "
+                           f"call escalate_to_human with reason '{escalation_reason}'.")
+        else:
+            instruction = ("Account lookup failed again. Do not retry further and never identify an "
+                           "account by name. Ask for a follow-up email address, then call "
+                           f"escalate_to_human with reason '{escalation_reason}'.")
+        return {"found": False, "instruction_to_agent": instruction}
 
     state.account_identified = True
     state.account_user_id = match["user_id"]

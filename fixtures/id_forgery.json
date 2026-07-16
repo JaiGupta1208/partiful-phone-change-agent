@@ -1,0 +1,6 @@
+{
+  "status": "fraud",
+  "confidence": 0.05,
+  "name_match": false,
+  "reasoning": "Document authenticity checks failed with indicators of manipulation."
+}

@@ -1,0 +1,6 @@
+{
+  "status": "match",
+  "confidence": 0.96,
+  "name_match": true,
+  "reasoning": "Document authenticity passed; liveness confirmed; face match passed; extracted name matches the account name on file."
+}
